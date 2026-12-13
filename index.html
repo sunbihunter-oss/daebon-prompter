@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta name="theme-color" content="#0f1218">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -123,6 +124,7 @@ div.row.off { opacity: .4; }
 
 <script>
 (function () {
+  var APP_VER = '20261213-2';
   var SUPABASE_URL = 'https://laogpvnmutztndaujucz.supabase.co';
   var SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imxhb2dwdm5tdXR6dG5kYXVqdWN6Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTcxMjc2NjIsImV4cCI6MjExMjcwMzY2Mn0.SyG5jnoVASXaVEPUmPoboewitQzOi2IJ12-D3ol9KXU';
 
@@ -192,8 +194,17 @@ div.row.off { opacity: .4; }
     return api('rpc/prompter_check_key', { method: 'POST', body: {} }).then(function (v) { return v === true; });
   }
 
+  function checkAppUpdate() {
+    if (view === 'prompt') return;   // 녹음 중에는 절대 새로고침하지 않는다
+    fetch('version.json?t=' + Date.now(), { cache: 'no-store' })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (d) { if (d && d.version && d.version !== APP_VER) location.reload(); })
+      .catch(function () {});
+  }
+
   function syncAll(forceRender) {
     if (!dbReady) return Promise.resolve();
+    checkAppUpdate();
     return Promise.all([
       api('prompter_scripts?select=*&order=updated_at.desc'),
       api('prompter_state?select=*')
