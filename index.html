@@ -1,0 +1,961 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f1218">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="대본 프롬프터">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" type="image/svg+xml" href="icon.svg">
+<link rel="apple-touch-icon" href="icon.svg">
+<title>대본 프롬프터</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap">
+<style>
+/* 레이아웃: 한 화면 앱. 위 머리줄 / 가운데 스크롤 / 아래 큰 OK 버튼. 녹음 부스처럼 어두운 단일 테마. */
+:root {
+  color-scheme: dark;
+  --bg: #0f1218;
+  --surface: #181c25;
+  --surface-2: #212633;
+  --rule: #2c3342;
+  --dim: #596275;
+  --mid: #9aa4b6;
+  --fg: #ffffff;
+  --cue: #ffd166;
+  --cue-ink: #1b1505;
+  --warn: #ff8f7a;
+  --font: "Noto Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif;
+  --cur-size: 26px;
+}
+html, body { height: 100%; margin: 0; }
+body { background: var(--bg); color: var(--fg); font-family: var(--font); font-size: 16px; line-height: 1.5; }
+* { box-sizing: border-box; }
+button, input, textarea { font: inherit; color: inherit; }
+button { cursor: pointer; border: 0; background: none; -webkit-tap-highlight-color: transparent; }
+button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 2px solid var(--cue); outline-offset: 2px; }
+
+#app { height: 100%; height: 100dvh; display: flex; flex-direction: column; }
+.wrap { width: 100%; max-width: 720px; margin-inline: auto;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+.head { flex: none; border-bottom: 1px solid var(--rule); padding-top: env(safe-area-inset-top, 0px); }
+.head .wrap { display: flex; align-items: center; gap: 10px; padding-block: 10px; min-height: 56px; }
+.head h1 { font-size: 17px; font-weight: 700; margin: 0; flex: 1; min-width: 0; overflow-wrap: anywhere; text-wrap: balance; }
+.scroll { flex: 1; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+.scroll .wrap { padding-block: 16px; display: flex; flex-direction: column; gap: 12px; }
+.foot { flex: none; border-top: 1px solid var(--rule); background: var(--surface); padding-bottom: env(safe-area-inset-bottom, 0px); }
+.foot .wrap { padding-block: 12px; display: flex; gap: 10px; align-items: stretch; }
+
+.icon-btn { min-width: 40px; height: 40px; border-radius: 10px; background: var(--surface-2); color: var(--mid); font-size: 15px; padding: 0 10px; flex: none; }
+.btn { border-radius: 12px; padding: 12px 16px; background: var(--surface-2); color: var(--fg); font-weight: 500; }
+.btn.primary { background: var(--cue); color: var(--cue-ink); font-weight: 700; }
+.btn.danger { color: var(--warn); }
+.btn:disabled { opacity: .4; cursor: default; }
+.note { color: var(--mid); font-size: 14px; margin: 0; }
+.note.warn { color: var(--warn); }
+.empty { color: var(--mid); padding-block: 32px; text-align: center; }
+
+.row { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; background: var(--surface); border-radius: 14px; padding: 14px 16px; }
+.row .main { flex: 1; min-width: 0; }
+.row .title { font-weight: 700; overflow-wrap: anywhere; }
+.row .sub { color: var(--mid); font-size: 13px; font-variant-numeric: tabular-nums; }
+.row .go { color: var(--dim); font-size: 20px; flex: none; }
+.chip { display: inline-block; border-radius: 999px; padding: 2px 12px; font-weight: 700; font-size: 15px; color: #10131a; background: var(--c, var(--mid)); flex: none; }
+.bar { height: 4px; border-radius: 2px; background: var(--surface-2); margin-top: 8px; overflow: hidden; }
+.bar i { display: block; height: 100%; background: var(--c, var(--cue)); }
+.done-mark { color: var(--cue); font-weight: 700; flex: none; }
+.actions { display: flex; gap: 8px; flex-wrap: wrap; }
+div.row { flex-wrap: wrap; }
+div.row.off { opacity: .4; }
+.row .open { flex: 1 1 200px; min-width: 0; display: flex; align-items: center; gap: 12px; text-align: left; }
+.place { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.seg { display: flex; flex: none; border-radius: 10px; overflow: hidden; background: var(--surface-2); }
+.seg button { padding: 9px 12px; font-size: 13px; color: var(--mid); }
+.seg button[aria-pressed="true"] { background: var(--cue); color: var(--cue-ink); font-weight: 700; }
+
+/* 프롬프터 */
+.lines { padding-block: 40vh !important; gap: 14px !important; }
+.line { color: var(--dim); font-size: 15px; overflow-wrap: anywhere; transition: color .15s; }
+.line .who { font-weight: 700; margin-right: 6px; opacity: .55; color: var(--c, var(--dim)); }
+.line.dir { font-style: italic; opacity: .8; }
+.line .txt { white-space: pre-line; }
+.line .paren { font-size: .82em; opacity: .7; }
+.line.mine { color: var(--mid); cursor: pointer; }
+.line.mine .who { opacity: .9; }
+.line.mine.done { color: var(--dim); }
+.line.mine.done .who::before { content: "✔ "; }
+.line.mine.cur { color: var(--fg); font-size: var(--cur-size); font-weight: 700; line-height: 1.35; padding-block: 10px; }
+.line.mine.cur .who { display: block; font-size: 14px; opacity: 1; margin-bottom: 4px; }
+/* 긴 대사를 나눠 OK: 지금 대사에서 잘 읽은 마지막 낱말을 누르면 그 옆에 「여기까지 OK」가 뜬다 */
+.line.mine.cur.parts .w, .line.mine.cur.parts .paren { cursor: pointer; }
+.line.mine.cur .got { color: var(--dim); }
+.line.mine.cur .sel { color: var(--cue); }
+.part-ok { display: inline-block; vertical-align: middle; margin: 4px 8px; padding: 8px 14px; min-height: 40px; border-radius: 12px;
+  background: var(--cue); color: var(--cue-ink); font-size: 16px; font-weight: 700; line-height: 1.3; white-space: nowrap; }
+.btn:active, .part-ok:active { transform: scale(.95); filter: brightness(1.35); }
+.foot .status { display: block; padding-block: 8px 0; color: var(--fg); font-size: 14px; font-variant-numeric: tabular-nums; }
+.line.flash-ok { animation: flash-ok .8s ease-out; border-radius: 8px; }
+.line.flash-ng { animation: flash-ng .8s ease-out; border-radius: 8px; }
+@keyframes flash-ok { from { background: rgba(87, 194, 107, .45); } to { background: transparent; } }
+@keyframes flash-ng { from { background: rgba(255, 110, 90, .55); } to { background: transparent; } }
+.rec { color: var(--warn); font-weight: 700; font-size: 14px; font-variant-numeric: tabular-nums; flex: none; }
+.count { color: var(--mid); font-variant-numeric: tabular-nums; font-size: 15px; flex: none; }
+.ok { flex: 1; min-height: 72px; font-size: 24px; letter-spacing: .04em; border-radius: 16px; }
+.prev { min-width: 76px; }
+.finish { flex: 1; display: flex; flex-direction: column; gap: 10px; }
+.finish p { margin: 0; font-weight: 700; font-size: 17px; }
+
+/* 편집 & 잠금 */
+.field { display: flex; flex-direction: column; gap: 6px; }
+.field label { color: var(--mid); font-size: 13px; }
+.field input, .field textarea { background: var(--surface); border: 1px solid var(--rule); border-radius: 12px; padding: 12px; width: 100%; }
+.field textarea { min-height: 40vh; resize: vertical; line-height: 1.6; font-size: 15px; }
+.found { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.found .n { color: var(--mid); font-size: 13px; margin-left: -4px; margin-right: 6px; font-variant-numeric: tabular-nums; }
+.lock-box { margin-top: 12vh; background: var(--surface); border: 1px solid var(--rule); border-radius: 16px; padding: 24px; display: flex; flex-direction: column; gap: 14px; }
+@media (prefers-reduced-motion: reduce) { .line { transition: none; } }
+</style>
+</head>
+<body>
+<div id="app"></div>
+
+<script>
+(function () {
+  var SUPABASE_URL = 'https://laogpvnmutztndaujucz.supabase.co';
+  var SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imxhb2dwdm5tdXR6dG5kYXVqdWN6Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTcxMjc2NjIsImV4cCI6MjExMjcwMzY2Mn0.SyG5jnoVASXaVEPUmPoboewitQzOi2IJ12-D3ol9KXU';
+
+  var PALETTE = ['#57c26b', '#b9dc6a', '#a78bfa', '#f2706b', '#5fb0f5', '#f5a65b', '#4fd1c5', '#f28dc0'];
+  var NAME_RE = /^\s*([^:：()\[\]]{1,10}?)\s*[:：]\s*(.*)$/;   // '이름 :' 만 있고 대사는 다음 줄에 오는 경우도 받는다
+  var DIR_RE = /^[\(（\[].*[\)）\]]$/;                          // 줄 전체가 괄호 = 지문
+  var NONAME_RE = /^\s*[:：]\s*(\S.*)$/;
+  var $app = document.getElementById('app');
+
+  var store = {
+    get: function (k, d) { try { var v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
+    set: function (k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
+  };
+
+  function readKeyFromUrl() {
+    var m = /(?:^|[#&?])k=([^&#]+)/.exec(location.hash || location.search || '');
+    return m ? decodeURIComponent(m[1]).trim() : '';
+  }
+  var accessKey = readKeyFromUrl() || store.get('prompter_key', '');
+  if (readKeyFromUrl()) store.set('prompter_key', accessKey);
+
+  var dbReady = false, dbState = 'loading';   // loading | auth | ok | error
+  var scripts = {};                           // id -> {title, items:[{c,t}], updatedAt, retake?, project?}
+  var view = 'home', cur = { id: null, char: null };
+  var restored = false, wakeLock = null, keyHandler = null, endSession = null;
+
+  function h(tag, attrs) {
+    var el = document.createElement(tag);
+    for (var k in (attrs || {})) {
+      var v = attrs[k];
+      if (k === 'class') el.className = v;
+      else if (k === 'text') el.textContent = v;
+      else if (k.slice(0, 2) === 'on') el.addEventListener(k.slice(2), v);
+      else if (k === 'style') el.setAttribute('style', v);
+      else if (v !== false && v != null) el.setAttribute(k, v === true ? '' : v);
+    }
+    for (var i = 2; i < arguments.length; i++) {
+      var c = arguments[i];
+      if (c == null || c === false) continue;
+      el.append(c);
+    }
+    return el;
+  }
+
+  // ---------- Supabase REST API ----------
+  function api(path, opts) {
+    opts = opts || {};
+    var headers = Object.assign({
+      'apikey': SUPABASE_KEY,
+      'Authorization': 'Bearer ' + SUPABASE_KEY,
+      'x-prompter-key': accessKey || '',
+      'Content-Type': 'application/json'
+    }, opts.headers || {});
+    return fetch(SUPABASE_URL + '/rest/v1/' + path, {
+      method: opts.method || 'GET',
+      headers: headers,
+      body: opts.body != null ? JSON.stringify(opts.body) : undefined
+    }).then(function (r) {
+      if (!r.ok) return r.text().then(function (t) { throw new Error('HTTP ' + r.status + ': ' + t); });
+      if (r.status === 204) return null;
+      return r.text().then(function (t) { return t ? JSON.parse(t) : null; });
+    });
+  }
+
+  function checkKey() {
+    if (!accessKey) return Promise.resolve(false);
+    return api('rpc/prompter_check_key', { method: 'POST', body: {} }).then(function (v) { return v === true; });
+  }
+
+  function syncAll(forceRender) {
+    if (!dbReady) return Promise.resolve();
+    return Promise.all([
+      api('prompter_scripts?select=*&order=updated_at.desc'),
+      api('prompter_state?select=*')
+    ]).then(function (pair) {
+      var next = {};
+      (pair[0] || []).forEach(function (row) {
+        next[row.id] = {
+          title: row.title || '',
+          items: Array.isArray(row.items) ? row.items : [],
+          retake: !!row.retake,
+          project: row.project || '',
+          updatedAt: Number(row.updated_at || 0)
+        };
+      });
+      scripts = next;
+      (pair[1] || []).forEach(function (row) {
+        if (dirty[row.id] || writing[row.id]) return;
+        states[row.id] = { prog: clone(row.prog || {}), method: clone(row.method || {}) };
+      });
+      dbState = 'ok';
+      var was = restored;
+      tryRestore();
+      if (forceRender || view === 'home' || view === 'script' || (!was && restored)) render();
+    }, function () {
+      dbState = 'error';
+      if (view === 'home') render();
+    });
+  }
+
+  // ---------- 대본 해석 ----------
+  function parseLines(text) {
+    // 규칙: '이름 : 대사'는 대사. 줄 전체가 괄호면 지문. 그 밖의 이름 없는 줄은 앞 대사가 엔터로 이어진 것.
+    var items = [], last = -1;
+    String(text).split(/\r?\n/).forEach(function (raw) {
+      var line = raw.replace(/\u00a0/g, ' ').trim();
+      if (!line) return;
+      var m = NAME_RE.exec(line);
+      if (m && !/^\d+$/.test(m[1].trim())) { items.push({ c: m[1].trim(), t: m[2].trim() }); last = items.length - 1; return; }
+      var n = NONAME_RE.exec(line);
+      if (n) { items.push({ c: '?', t: n[1].trim() }); last = items.length - 1; return; }
+      if (DIR_RE.test(line) || last < 0) { items.push({ c: '', t: line }); return; }
+      var tail = items.splice(last + 1).map(function (x) { return x.t; });
+      tail.push(line);
+      items[last].t = (items[last].t ? items[last].t + '\n' : '') + tail.join('\n');
+    });
+    return items.filter(function (it) { return it.t || !it.c; });
+  }
+  function itemsToText(items) {
+    return items.map(function (it) { return it.c ? it.c + ' : ' + it.t : it.t; }).join('\n');
+  }
+  function htmlToText(html) {
+    try {
+      var doc = new DOMParser().parseFromString(html, 'text/html');
+      doc.querySelectorAll('br').forEach(function (br) { br.replaceWith('\n'); });
+      var blocks = Array.prototype.filter.call(doc.body.querySelectorAll('p,li,h1,h2,h3,h4,h5,h6,div,td'), function (el) {
+        return !el.querySelector('p,li,h1,h2,h3,h4,h5,h6,div,td');
+      });
+      if (!blocks.length) return '';
+      return blocks.map(function (el) { return el.textContent; }).join('\n');
+    } catch (e) { return ''; }
+  }
+  function named(items) { return items.filter(function (it) { return it.c && it.c !== '?'; }).length; }
+  function charsOf(items, needOnly) {
+    var order = [], map = {};
+    items.forEach(function (it) {
+      if (!it.c || (needOnly && !it.need)) return;
+      if (!map[it.c]) { map[it.c] = { name: it.c, count: 0, color: PALETTE[order.length % PALETTE.length] }; order.push(map[it.c]); }
+      map[it.c].count++;
+    });
+    return order;
+  }
+
+  // ---------- 진행 위치 & 녹음 장소 ----------
+  var states = {}, dirty = {}, writing = {}, timers = {};
+  var PLACES = [['rec', '녹음기'], ['pc', '컴퓨터']];
+  function clone(o) { return JSON.parse(JSON.stringify(o)); }
+  function st(id) {
+    if (!states[id]) states[id] = {};
+    if (!states[id].prog) states[id].prog = {};
+    if (!states[id].method) states[id].method = {};
+    return states[id];
+  }
+  function touch(id) {
+    if (!dbReady) return;
+    dirty[id] = true;
+    clearTimeout(timers[id]);
+    timers[id] = setTimeout(function () { flush(id); }, 500);
+  }
+  function flush(id) {
+    if (!dbReady || !dirty[id]) return;
+    if (writing[id]) { timers[id] = setTimeout(function () { flush(id); }, 400); return; }
+    writing[id] = true; dirty[id] = false;
+    var s = st(id);
+    var done = function () { writing[id] = false; if (dirty[id]) flush(id); };
+    api('prompter_state', {
+      method: 'POST',
+      headers: { 'Prefer': 'resolution=merge-duplicates' },
+      body: { id: id, prog: clone(s.prog), method: clone(s.method), updated_at: Date.now() }
+    }).then(done, function () { writing[id] = false; dirty[id] = true; });
+  }
+  function progress(id) { return st(id).prog; }
+  function setProgress(id, name, n) { if (st(id).prog[name] === n) return; st(id).prog[name] = n; touch(id); }
+  function methodOf(id, name) { return st(id).method[name] || ''; }
+  function setMethod(id, name, m) { st(id).method[name] = m; touch(id); }
+
+  // ---------- 녹음 기록 (세션): 신호음 시각과 대사별 OK 시각 ----------
+  var SIGNAL_MS = 1100, actx = null;
+  function tone(f, t, d) {
+    var o = actx.createOscillator(), g = actx.createGain();
+    o.frequency.value = f;
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(0.9, t + 0.008);
+    g.gain.setValueAtTime(0.9, t + d - 0.008);
+    g.gain.linearRampToValueAtTime(0, t + d);
+    o.connect(g); g.connect(actx.destination);
+    o.start(t); o.stop(t + d + 0.02);
+  }
+  function playSignal(code) {
+    var AC = window.AudioContext || window.webkitAudioContext;
+    actx = actx || new AC();
+    if (actx.state === 'suspended') actx.resume();
+    var digits = code.split('').map(Number);
+    digits.push(digits.reduce(function (a, b) { return a + b; }, 0) % 10);
+    var t = actx.currentTime + 0.08;
+    tone(3400, t, 0.2); t += 0.24;
+    digits.forEach(function (d) { tone(1200 + 200 * d, t, 0.12); t += 0.16; });
+    return Date.now() + 80;
+  }
+  var sessQ = { busy: false, pending: {}, tries: {}, timer: null };
+  function saveSession(sess, now) {
+    // 오프라인 순간 끊김 대비 로컬 백업
+    var bak = store.get('local-sessions-bak', {});
+    bak[sess.id] = clone(sess);
+    var ks = Object.keys(bak);
+    if (ks.length > 40) { ks.sort(); ks.slice(0, ks.length - 40).forEach(function (k) { delete bak[k]; }); }
+    store.set('local-sessions-bak', bak);
+    if (!dbReady) return;
+    sessQ.pending[sess.id] = clone(sess);
+    clearTimeout(sessQ.timer);
+    sessQ.timer = setTimeout(pushSession, now ? 0 : 400);
+  }
+  function pushSession() {
+    if (sessQ.busy || !dbReady) return;
+    var ids = Object.keys(sessQ.pending);
+    if (!ids.length) return;
+    var s = sessQ.pending[ids[0]];
+    delete sessQ.pending[s.id];
+    sessQ.busy = true;
+    api('prompter_sessions', {
+      method: 'POST',
+      headers: { 'Prefer': 'resolution=merge-duplicates' },
+      body: { id: s.id, script_id: s.scriptId, data: s, updated_at: Date.now() }
+    }).then(function () {
+      sessQ.busy = false; sessQ.tries[s.id] = 0; pushSession();
+    }, function () {
+      sessQ.busy = false;
+      sessQ.tries[s.id] = (sessQ.tries[s.id] || 0) + 1;
+      if (sessQ.tries[s.id] < 8 && !sessQ.pending[s.id]) sessQ.pending[s.id] = s;
+      sessQ.timer = setTimeout(pushSession, 3000);
+    });
+  }
+  function loadSessions(scriptId) {
+    return api('prompter_sessions?script_id=eq.' + encodeURIComponent(scriptId) + '&select=id,data').then(function (rows) {
+      var byId = {};
+      (rows || []).forEach(function (r) { if (r && r.data) byId[r.id] = r.data; });
+      Object.keys(sessQ.pending).forEach(function (k) { if (sessQ.pending[k].scriptId === scriptId) byId[k] = sessQ.pending[k]; });
+      return Object.keys(byId).map(function (k) { return byId[k]; });
+    });
+  }
+  function safeName(t) { return (String(t || '대본').replace(/[\\\/:*?"<>|\[\]]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60)) || '대본'; }
+  function downloadJson(filename, obj) {
+    var blob = new Blob([JSON.stringify(obj, null, 1)], { type: 'application/json;charset=utf-8' });
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement('a');
+    a.href = url; a.download = filename;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
+  }
+
+  // ---------- 저장소 ----------
+  function parseRetake(text) {
+    var t = String(text || '').trim();
+    if (t.charAt(0) !== '{') return null;
+    try {
+      var d = JSON.parse(t);
+      if (!d || d.app !== '대본편집기' || d.kind !== 'retake' || !Array.isArray(d.items)) return null;
+      var hash = 5381, name = String(d.project || '프로젝트');
+      for (var i = 0; i < name.length; i++) hash = ((hash * 33) ^ name.charCodeAt(i)) >>> 0;
+      return {
+        id: 'retake-' + hash.toString(36), project: name, title: '재녹음 · ' + name,
+        items: d.items.map(function (it) {
+          var o = { c: String(it.c || ''), t: String(it.t || '') };
+          if (it.lid) o.lid = String(it.lid);
+          if (it.need) o.need = true;
+          return o;
+        })
+      };
+    } catch (e) { return null; }
+  }
+  function inheritMethods(id, items) {
+    var changed = false;
+    charsOf(items, true).forEach(function (c) {
+      if (methodOf(id, c.name)) return;
+      Object.keys(states).some(function (k) {
+        var m = states[k] && states[k].method && states[k].method[c.name];
+        if (m) { st(id).method[c.name] = m; changed = true; }
+        return !!m;
+      });
+    });
+    if (changed) touch(id);
+  }
+  function saveScript(id, title, items, extra) {
+    var sid = id || ('s' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6));
+    var now = Date.now();
+    var body = { title: title, items: items, updatedAt: now, retake: !!(extra && extra.retake), project: (extra && extra.project) || '' };
+    return api('prompter_scripts', {
+      method: 'POST',
+      headers: { 'Prefer': 'resolution=merge-duplicates' },
+      body: { id: sid, title: body.title, items: body.items, retake: body.retake, project: body.project, updated_at: now }
+    }).then(function () {
+      scripts[sid] = body;
+      st(sid).prog = {};
+      touch(sid);
+      return sid;
+    });
+  }
+  function deleteScript(id) {
+    return api('prompter_scripts?id=eq.' + encodeURIComponent(id), { method: 'DELETE' }).then(function () {
+      delete scripts[id]; clearTimeout(timers[id]); dirty[id] = false;
+      return api('prompter_state?id=eq.' + encodeURIComponent(id), { method: 'DELETE' }).then(null, function () {});
+    });
+  }
+
+  function go(v, id, name) {
+    view = v; cur.id = id || null; cur.char = name || null;
+    store.set('nav', { view: v === 'edit' ? 'home' : v, id: cur.id, char: cur.char });
+    render();
+  }
+  function tryRestore() {
+    if (restored) return;
+    var nav = store.get('nav', null);
+    if (!nav || !nav.id) { restored = true; return; }
+    var s = scripts[nav.id];
+    if (!s) { restored = true; return; }
+    restored = true;
+    if (nav.view === 'prompt' && nav.char && ((s.retake && nav.char.charAt(0) === '@') ||
+        charsOf(s.items, s.retake).some(function (c) { return c.name === nav.char; }))) { view = 'prompt'; cur.id = nav.id; cur.char = nav.char; }
+    else if (nav.view === 'script' || nav.view === 'prompt') { view = 'script'; cur.id = nav.id; }
+  }
+
+  // ---------- 화면 ----------
+  var lastView = null, lastId = null;
+  function render() {
+    if (endSession) { endSession(); endSession = null; }
+    if (keyHandler) { document.removeEventListener('keydown', keyHandler); keyHandler = null; }
+    if (view !== 'prompt') releaseWake();
+    if (dbState === 'auth') { $app.replaceChildren(); renderAuth(); return; }
+    if ((view === 'script' || view === 'prompt') && !scripts[cur.id]) { view = 'home'; cur.id = null; }
+    var old = $app.querySelector('.scroll');
+    var keep = (old && view !== 'prompt' && lastView === view && lastId === cur.id) ? old.scrollTop : null;
+    $app.replaceChildren();
+    if (view === 'home') renderHome();
+    else if (view === 'script') renderScript();
+    else if (view === 'prompt') renderPrompt();
+    else if (view === 'edit') renderEdit();
+    lastView = view; lastId = cur.id;
+    if (keep != null) { var now = $app.querySelector('.scroll'); if (now) now.scrollTop = keep; }
+  }
+
+  function renderAuth(errMsg) {
+    var inp = h('input', { type: 'password', placeholder: '접속 코드를 입력하세요', autocomplete: 'off' });
+    var msg = h('p', { class: 'note warn', text: errMsg || '', hidden: !errMsg });
+    var btn = h('button', { class: 'btn primary', text: '열기' });
+    function submit() {
+      var v = inp.value.trim();
+      if (!v) return;
+      btn.disabled = true; btn.textContent = '확인 중…';
+      accessKey = v;
+      checkKey().then(function (ok) {
+        if (ok) {
+          store.set('prompter_key', accessKey);
+          dbReady = true; dbState = 'loading';
+          render();
+          syncAll(true);
+        } else {
+          accessKey = '';
+          renderAuth('접속 코드가 올바르지 않습니다. 전용 링크로 접속해 주세요.');
+        }
+      }, function () {
+        renderAuth('서버에 연결하지 못했습니다. 인터넷 연결을 확인하세요.');
+      });
+    }
+    btn.addEventListener('click', submit);
+    inp.addEventListener('keydown', function (e) { if (e.key === 'Enter') submit(); });
+    $app.replaceChildren(
+      h('header', { class: 'head' }, h('div', { class: 'wrap' }, h('h1', { text: '대본 프롬프터' }))),
+      h('main', { class: 'scroll' }, h('div', { class: 'wrap' },
+        h('div', { class: 'lock-box' },
+          h('div', { class: 'field' },
+            h('label', { text: '전용 링크(#k=…)로 한 번만 열면 자동으로 기억됩니다.' }),
+            inp),
+          msg, btn))));
+  }
+
+  function statusNote() {
+    if (dbState === 'loading') return h('p', { class: 'note', text: '대본을 불러오는 중…' });
+    if (dbState === 'error') return h('p', { class: 'note warn', text: '저장소에 연결하지 못했습니다. 인터넷을 확인한 뒤 ↻ 버튼을 눌러 주세요.' });
+    return null;
+  }
+
+  function renderHome() {
+    var ids = Object.keys(scripts).sort(function (a, b) { return (scripts[b].updatedAt || 0) - (scripts[a].updatedAt || 0); });
+    var list = h('div', { class: 'wrap' }, statusNote());
+    if (!ids.length && dbState !== 'loading') {
+      list.append(h('p', { class: 'empty', text: '저장된 대본이 없습니다. 「새 대본」을 눌러 붙여넣거나 PC에서 대본을 올려 주세요.' }));
+    }
+    ids.forEach(function (id) {
+      var s = scripts[id], cs = charsOf(s.items, s.retake);
+      var total = cs.reduce(function (a, c) { return a + c.count; }, 0);
+      list.append(h('button', { class: 'row', onclick: function () { go('script', id); } },
+        h('span', { class: 'main' },
+          h('div', { class: 'title', text: s.title || '제목 없는 대본' }),
+          h('div', { class: 'sub', text: '인물 ' + cs.length + '명 · 대사 ' + total + '개' })),
+        h('span', { class: 'go', text: '›' })));
+    });
+    $app.append(
+      h('header', { class: 'head' }, h('div', { class: 'wrap' },
+        h('h1', { text: '대본 프롬프터' }),
+        h('button', { class: 'icon-btn', 'aria-label': '새로고침', text: '↻', onclick: function () { syncAll(true); } }),
+        h('button', { class: 'btn primary', text: '새 대본', onclick: function () { go('edit'); } }))),
+      h('main', { class: 'scroll' }, list));
+  }
+
+  function renderScript() {
+    var id = cur.id, s = scripts[id], cs = charsOf(s.items, s.retake), p = progress(id);
+    var place = store.get('place', '');
+    function seg(options, value, onpick, label) {
+      var box = h('div', { class: 'seg', role: 'group', 'aria-label': label });
+      options.forEach(function (o) {
+        box.append(h('button', { 'aria-pressed': String(o[0] === value), text: o[1], onclick: function () { onpick(o[0] === value && o[0] ? '' : o[0]); } }));
+      });
+      return box;
+    }
+    var list = h('div', { class: 'wrap' },
+      h('div', { class: 'place' },
+        h('span', { class: 'note', text: '지금 녹음하는 곳' }),
+        seg([['', '전체']].concat(PLACES), place, function (v) { store.set('place', v); render(); }, '지금 녹음하는 곳')));
+    var tally = PLACES.map(function (pl) {
+      var mineCs = cs.filter(function (c) { return methodOf(id, c.name) === pl[0]; });
+      var fin = mineCs.filter(function (c) { return (p[c.name] || 0) >= c.count; }).length;
+      return pl[1] + ' ' + fin + '/' + mineCs.length + '명 완료';
+    });
+    var unset = cs.filter(function (c) { return !methodOf(id, c.name); }).length;
+    list.append(h('p', { class: 'note', text: tally.join(' · ') + (unset ? ' · 미지정 ' + unset + '명' : '') }));
+    function retakeBundles() {
+      list.append(h('p', { class: 'note', style: 'margin-top:18px', text: '인물을 섞어서 대본 순서대로 한 번에 하려면 (보통은 위에서 인물을 눌러 한 명씩 합니다):' }));
+      PLACES.forEach(function (pl) {
+        var total = s.items.filter(function (it) { return it.c && it.need && methodOf(id, it.c) === pl[0]; }).length;
+        if (!total) return;
+        var key = '@' + pl[0], n = Math.min(p[key] || 0, total);
+        list.append(h('div', { class: 'row' + (place && pl[0] !== place ? ' off' : '') },
+          h('button', { class: 'open', onclick: function () { go('prompt', id, key); } },
+            h('span', { class: 'main' },
+              h('div', { class: 'title', text: pl[1] + ': 인물 섞어서 대본 순서대로' }),
+              h('div', { class: 'sub', style: 'margin-top:6px', text: n + ' / ' + total + ' 완료' }),
+              h('div', { class: 'bar' }, h('i', { style: 'width:' + (100 * n / total) + '%' }))),
+            n >= total ? h('span', { class: 'done-mark', text: '✔ 완료' }) : h('span', { class: 'go', text: '›' }))));
+      });
+    }
+    if (s.retake) list.append(h('p', { class: 'note', text: '인물을 누르면 그 인물의 다시 녹음할 대사만 차례로 나옵니다.' }));
+    cs.forEach(function (c) {
+      var n = Math.min(p[c.name] || 0, c.count), done = n >= c.count, m = methodOf(id, c.name);
+      list.append(h('div', { class: 'row' + (place && m !== place ? ' off' : '') },
+        h('button', { class: 'open', onclick: function () { go('prompt', id, c.name); } },
+          h('span', { class: 'main' },
+            h('div', {}, h('span', { class: 'chip', style: '--c:' + c.color, text: c.name })),
+            h('div', { class: 'sub', style: 'margin-top:6px', text: n + ' / ' + c.count + ' 완료' }),
+            h('div', { class: 'bar', style: '--c:' + c.color }, h('i', { style: 'width:' + (100 * n / c.count) + '%' }))),
+          done ? h('span', { class: 'done-mark', text: '✔ 완료' }) : h('span', { class: 'go', text: '›' })),
+        seg(PLACES, m, function (v) { setMethod(id, c.name, v); render(); }, c.name + ' 녹음 장소')));
+    });
+    if (!cs.length) list.append(h('p', { class: 'empty', text: '인물 이름이 붙은 대사를 찾지 못했습니다. 「수정」에서 「이름 : 대사」 형식인지 확인하세요.' }));
+    if (s.retake && cs.length) retakeBundles();
+
+    var exp = h('button', { class: 'btn', text: '녹음 기록 내보내기' });
+    exp.addEventListener('click', function () {
+      exp.disabled = true;
+      loadSessions(id).then(function (sessList) {
+        sessList = sessList.filter(function (x) { return x && x.marks && x.marks.length; });
+        if (!sessList.length) { exp.textContent = '아직 녹음 기록이 없습니다'; return; }
+        var body = { app: '대본프롬프터', version: 1, exportedAt: Date.now(),
+          script: { id: id, title: s.title || '', items: s.items, retake: !!s.retake, project: s.project || '' }, sessions: sessList };
+        downloadJson(safeName(s.title) + '.녹음기록.json', body);
+        exp.textContent = '내보냈습니다 (기록 ' + sessList.length + '개)';
+      }).then(null, function () {
+        exp.textContent = '내보내지 못했습니다';
+      }).then(function () { exp.disabled = false; });
+    });
+    var del = h('button', { class: 'btn danger', text: '대본 삭제' });
+    del.addEventListener('click', function () {
+      if (del.dataset.armed) {
+        del.disabled = true;
+        deleteScript(id).then(function () { go('home'); }, function () { del.disabled = false; del.textContent = '삭제하지 못했습니다'; });
+      } else {
+        del.dataset.armed = '1'; del.textContent = '정말 삭제 (되돌릴 수 없음)';
+        setTimeout(function () { delete del.dataset.armed; del.textContent = '대본 삭제'; }, 4000);
+      }
+    });
+    list.append(h('div', { class: 'actions', style: 'margin-top:12px' },
+      s.retake ? null : h('button', { class: 'btn', text: '수정', onclick: function () { view = 'edit'; render(); } }),
+      h('button', { class: 'btn', text: '진행 초기화', onclick: function () { st(id).prog = {}; touch(id); render(); } }),
+      exp,
+      del));
+
+    $app.append(
+      h('header', { class: 'head' }, h('div', { class: 'wrap' },
+        h('button', { class: 'icon-btn', 'aria-label': '대본 목록', text: '‹', onclick: function () { go('home'); } }),
+        h('h1', { text: s.title || '제목 없는 대본' }),
+        h('button', { class: 'icon-btn', 'aria-label': '새로고침', text: '↻', onclick: function () { syncAll(true); } }))),
+      h('main', { class: 'scroll' }, list));
+  }
+
+  function rich(el, t) {
+    t.split(/(\([^)]*\))/).forEach(function (part) {
+      if (!part) return;
+      if (part[0] === '(') el.append(h('span', { class: 'paren', text: part })); else el.append(part);
+    });
+  }
+
+  function richWords(el, t) {
+    var toks = [];
+    t.split(/(\([^)]*\))/).forEach(function (part) {
+      if (!part) return;
+      if (part[0] === '(') { var p = h('span', { class: 'paren', text: part }); el.append(p); toks.push({ el: p, text: part }); return; }
+      part.split(/(\s+)/).forEach(function (w) {
+        if (!w) return;
+        if (/^\s+$/.test(w)) { el.append(w); return; }
+        var sp = h('span', { class: 'w', text: w }); el.append(sp); toks.push({ el: sp, text: w });
+      });
+    });
+    return toks;
+  }
+
+  function renderPrompt() {
+    var id = cur.id, name = cur.char, s = scripts[id], cs = charsOf(s.items, s.retake);
+    var group = name.charAt(0) === '@' ? name.slice(1) : null;
+    var me = group ? { name: (group === 'pc' ? '컴퓨터' : '녹음기') + ' 재녹음', color: 'var(--cue)' }
+                   : cs.filter(function (c) { return c.name === name; })[0];
+    function isMine(it) {
+      if (!it.c || (s.retake && !it.need)) return false;
+      return group ? methodOf(id, it.c) === group : it.c === name;
+    }
+    var total = s.items.filter(isMine).length;
+    var colorOf = {}; cs.forEach(function (c) { colorOf[c.name] = c.color; });
+    var mine = [], idx = Math.min(progress(id)[name] || 0, total);
+    var mineIdx = [], sess = null, skipLog = false, lineStart = Date.now();
+    var ngCount = 0, lastMsg = '', ticker = null;
+    var toksOf = [], partFrom = 0, pick = null;
+    var partBtn = h('button', { class: 'part-ok', text: '여기까지 OK' });
+    partBtn.addEventListener('click', function (e) { e.stopPropagation(); partOk(); });
+    function drawPart() {
+      partBtn.remove();
+      mine.forEach(function (el, k) { el.classList.toggle('parts', !!sess && k === idx); });
+      var toks = toksOf[idx];
+      if (!toks) return;
+      toks.forEach(function (tk, j) {
+        tk.el.classList.toggle('got', j < partFrom);
+        tk.el.classList.toggle('sel', pick != null && j >= partFrom && j <= pick);
+      });
+      if (pick != null) toks[pick].el.after(partBtn);
+    }
+    function clearPart() {
+      (toksOf[idx] || []).forEach(function (tk) { tk.el.classList.remove('got', 'sel'); });
+      partBtn.remove(); partFrom = 0; pick = null;
+    }
+    function pickWord(k, j) {
+      if (k !== idx || !sess || j < partFrom) return;
+      pick = pick === j ? null : j;
+      drawPart();
+    }
+    function partOk() {
+      if (!sess || pick == null || idx >= mine.length) return;
+      if (pick >= toksOf[idx].length - 1) { okPress(); return; }
+      var to = pick;
+      mark(false, to);
+      partFrom = to + 1; pick = null;
+      drawPart();
+    }
+    var statusEl = h('div', { class: 'wrap status', hidden: true });
+    function tick() {
+      if (!sess) { statusEl.hidden = true; return; }
+      statusEl.hidden = false;
+      var t = Math.max(0, (Date.now() - lineStart) / 1000);
+      statusEl.textContent = lastMsg + (idx < mine.length ? '  ·  지금 대사 ' + t.toFixed(1) + '초째' : '');
+    }
+    function flash(el, cls) {
+      if (!el) return;
+      el.classList.remove('flash-ok', 'flash-ng');
+      void el.offsetWidth;
+      el.classList.add(cls);
+      setTimeout(function () { el.classList.remove(cls); }, 800);
+    }
+    var size = store.get('cur-size', 26);
+    document.documentElement.style.setProperty('--cur-size', size + 'px');
+
+    var lines = h('div', { class: 'wrap lines' });
+    s.items.forEach(function (it, itemNo) {
+      var el = h('div', { class: 'line' + (it.c ? '' : ' dir') });
+      if (it.c) el.append(h('span', { class: 'who', style: '--c:' + colorOf[it.c], text: it.c }));
+      var txt = h('span', { class: 'txt' });
+      if (isMine(it)) {
+        var k = mine.length, toks = richWords(txt, it.t);
+        el.classList.add('mine');
+        el.addEventListener('click', function () { if (k !== idx) setIndex(k); });
+        toks.forEach(function (tk, j) { tk.el.addEventListener('click', function () { pickWord(k, j); }); });
+        mine.push(el); mineIdx.push(itemNo); toksOf.push(toks);
+      } else rich(txt, it.t);
+      el.append(txt);
+      lines.append(el);
+    });
+
+    var count = h('span', { class: 'count' });
+    var recTag = h('span', { class: 'rec', hidden: true });
+
+    function startSession() {
+      var code = String(Math.floor(Math.random() * 10000));
+      while (code.length < 4) code = '0' + code;
+      var t0, sounded = true;
+      try { t0 = playSignal(code); } catch (e) { t0 = Date.now(); sounded = false; }
+      sess = { v: 1, id: 's' + code + '-' + t0.toString(36), code: code, scriptId: id, title: s.title || '',
+        char: name, place: group || methodOf(id, name), t0: t0, marks: [] };
+      if (s.retake) { sess.retake = true; sess.project = s.project || ''; }
+      lineStart = t0 + SIGNAL_MS;
+      recTag.hidden = false;
+      recTag.textContent = sounded ? '● ' + code : '신호음을 내지 못했습니다';
+      saveSession(sess, true);
+      lastMsg = (sounded ? '● 기록 중 — 신호음이 났습니다' : '● 기록 중 (신호음 없음)') + ' · 앞부분만 잘 읽었으면 잘 읽은 마지막 낱말을 누르세요';
+      clearInterval(ticker);
+      ticker = setInterval(tick, 200);
+      tick();
+      drawPart();
+      drawFoot();
+    }
+    function mark(ng, to) {
+      if (!sess || idx >= mine.length) return;
+      var now = Date.now();
+      var it = s.items[mineIdx[idx]];
+      var m = { i: mineIdx[idx], k: idx, c: it.c, t: it.t, a: Math.max(0, lineStart - sess.t0), b: now - sess.t0 };
+      if (it.lid) m.lid = it.lid;
+      if (ng) m.ng = true;
+      var toks = toksOf[idx], end = to == null ? toks.length - 1 : to;
+      if (!ng && (partFrom > 0 || end < toks.length - 1)) {
+        m.pt = toks.slice(partFrom, end + 1).map(function (x) { return x.text; }).join(' ');
+        m.p = [partFrom, end, toks.length];
+        if (end < toks.length - 1) m.cut = true;
+      }
+      sess.marks.push(m);
+      lineStart = now;
+      saveSession(sess);
+      if (ng) {
+        ngCount++;
+        lastMsg = '✖ 버렸습니다 (' + ngCount + '번째) — ' + (partFrom > 0 ? '흰 글자 부분을' : '같은 대사를') + ' 다시 읽으세요';
+        flash(mine[idx], 'flash-ng');
+      } else if (m.cut) {
+        lastMsg = '✔ ' + (idx + 1) + '번 대사 앞부분 기록됨 (' + ((m.b - m.a) / 1000).toFixed(1) + '초) — 흰 글자 부분을 읽으세요';
+        flash(mine[idx], 'flash-ok');
+      } else {
+        lastMsg = '✔ ' + (idx + 1) + '번 대사 기록됨 (' + ((m.b - m.a) / 1000).toFixed(1) + '초)';
+        flash(mine[idx], 'flash-ok');
+      }
+      tick();
+    }
+    function okPress() {
+      if (idx >= mine.length || (!sess && !skipLog)) return;
+      mark(false);
+      setIndex(idx + 1);
+    }
+    var footWrap = h('div', { class: 'wrap' });
+    var scroller = h('main', { class: 'scroll' }, lines);
+
+    function nextChar() {
+      if (group) return null;
+      var p = progress(id), i = cs.indexOf(me), myPlace = methodOf(id, name);
+      for (var k = 1; k < cs.length; k++) {
+        var c = cs[(i + k) % cs.length];
+        if ((p[c.name] || 0) < c.count && (!myPlace || methodOf(id, c.name) === myPlace)) return c;
+      }
+      return null;
+    }
+    function drawFoot() {
+      footWrap.replaceChildren();
+      if (idx >= mine.length) {
+        var nx = nextChar();
+        footWrap.append(h('div', { class: 'finish' },
+          h('p', { text: me.name + ' 대사 ' + mine.length + '개를 모두 마쳤습니다.' }),
+          nx ? h('button', { class: 'btn primary ok', text: '다음: ' + nx.name, onclick: function () { go('prompt', id, nx.name); } })
+             : h('button', { class: 'btn primary ok', text: '인물 목록으로', onclick: function () { go('script', id); } }),
+          h('div', { class: 'actions' },
+            h('button', { class: 'btn', text: '마지막 대사로', onclick: function () { setIndex(mine.length - 1); } }),
+            h('button', { class: 'btn', text: '처음부터 다시', onclick: function () { setIndex(0); } }))));
+      } else if (!sess && !skipLog) {
+        footWrap.append(h('div', { class: 'finish' },
+          h('p', { class: 'note', style: 'font-weight:400;font-size:14px', text: '녹음기(또는 컴퓨터 녹음)를 먼저 켠 뒤 누르세요. 신호음이 녹음에 들어가야 나중에 대사별로 자를 수 있습니다.' }),
+          h('button', { class: 'btn primary ok', text: '● 녹음 시작 (신호음)', onclick: startSession }),
+          h('div', { class: 'actions' },
+            h('button', { class: 'btn', text: '기록 없이 대사만 넘기기', onclick: function () { skipLog = true; drawFoot(); } }))));
+      } else {
+        footWrap.append(
+          h('button', { class: 'btn prev', text: '이전', disabled: idx === 0, onclick: function () { setIndex(idx - 1); } }),
+          sess ? h('button', { class: 'btn prev', text: '다시', onclick: function () { mark(true); } }) : null,
+          h('button', { class: 'btn primary ok', text: 'OK', onclick: okPress }));
+      }
+    }
+    function setIndex(n, instant) {
+      n = Math.max(0, Math.min(mine.length, n));
+      if (n !== idx) clearPart();
+      idx = n;
+      lineStart = Math.max(Date.now(), sess ? sess.t0 + SIGNAL_MS : 0);
+      ngCount = 0;
+      setProgress(id, name, idx);
+      mine.forEach(function (el, k) { el.classList.toggle('done', k < idx); el.classList.toggle('cur', k === idx); });
+      count.textContent = Math.min(idx + 1, mine.length) + ' / ' + mine.length;
+      drawPart();
+      drawFoot();
+      var target = mine[Math.min(idx, mine.length - 1)];
+      if (target) {
+        var smooth = !instant && !matchMedia('(prefers-reduced-motion: reduce)').matches;
+        requestAnimationFrame(function () { target.scrollIntoView({ block: 'center', behavior: smooth ? 'smooth' : 'auto' }); });
+      }
+    }
+    function resize(d) {
+      size = Math.max(18, Math.min(44, size + d)); store.set('cur-size', size);
+      document.documentElement.style.setProperty('--cur-size', size + 'px');
+      setIndex(idx, true);
+    }
+
+    $app.append(
+      h('header', { class: 'head' }, h('div', { class: 'wrap' },
+        h('button', { class: 'icon-btn', 'aria-label': '인물 목록', text: '‹', onclick: function () { go('script', id); } }),
+        h('span', { class: 'chip', style: '--c:' + me.color, text: me.name }),
+        count, recTag,
+        h('span', { style: 'flex:1' }),
+        h('button', { class: 'icon-btn', 'aria-label': '글자 작게', text: '가−', onclick: function () { resize(-2); } }),
+        h('button', { class: 'icon-btn', 'aria-label': '글자 크게', text: '가+', onclick: function () { resize(2); } }))),
+      scroller,
+      h('footer', { class: 'foot' }, statusEl, footWrap));
+
+    setIndex(idx, true);
+    requestWake();
+    endSession = function () {
+      clearInterval(ticker);
+      if (sess) { sess.ended = Date.now() - sess.t0; saveSession(sess, true); sess = null; }
+    };
+    keyHandler = function (e) {
+      if (e.target && /^(INPUT|TEXTAREA)$/.test(e.target.tagName)) return;
+      if (e.key === ' ' || e.key === 'Enter' || e.key === 'ArrowRight' || e.key === 'ArrowDown') { e.preventDefault(); okPress(); }
+      else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') { e.preventDefault(); setIndex(idx - 1); }
+    };
+    document.addEventListener('keydown', keyHandler);
+  }
+
+  function renderEdit() {
+    var id = cur.id, s = id ? scripts[id] : null;
+    var title = h('input', { id: 'script-title', type: 'text', placeholder: '예: 90년대 촉법소년', value: s ? (s.title || '') : '' });
+    var area = h('textarea', { id: 'script-body', placeholder: '구글 문서에서 대본을 전체 선택(Ctrl+A)해 복사한 뒤 여기에 붙여넣으세요.\n\n스파 : 야!\n병구 : 계속 못 알아듣는 척 함…' });
+    if (s) area.value = itemsToText(s.items);
+    var found = h('div', { class: 'found' });
+    var warn = h('p', { class: 'note warn', hidden: true });
+    var save = h('button', { class: 'btn primary', text: '저장' });
+
+    function refresh() {
+      var items = parseLines(area.value), cs = charsOf(items);
+      found.replaceChildren();
+      cs.forEach(function (c) {
+        found.append(h('span', { class: 'chip', style: '--c:' + c.color, text: c.name }), h('span', { class: 'n', text: c.count + '개' }));
+      });
+      if (!cs.length) found.append(h('span', { class: 'note', text: '아직 찾은 인물이 없습니다.' }));
+      var missing = items.filter(function (it) { return it.c === '?'; }).length;
+      warn.hidden = !missing;
+      warn.textContent = missing ? '인물 이름이 빠진 대사가 ' + missing + '줄 있습니다(「?」로 표시). 드롭다운 이름이 복사되지 않은 것이니, 줄 앞에 이름을 직접 적어 주세요.' : '';
+      save.disabled = !named(items);
+    }
+    area.addEventListener('input', refresh);
+    area.addEventListener('paste', function (e) {
+      var cd = e.clipboardData; if (!cd) return;
+      var plain = cd.getData('text/plain') || '', html = cd.getData('text/html') || '';
+      var rt = parseRetake(plain);
+      if (rt) {
+        e.preventDefault();
+        save.disabled = true;
+        saveScript(rt.id, rt.title, rt.items, { retake: true, project: rt.project }).then(
+          function (newId) { inheritMethods(newId, rt.items); go('script', newId); },
+          function () { warn.hidden = false; warn.textContent = '재녹음 목록을 저장하지 못했습니다.'; });
+        return;
+      }
+      var fromHtml = html ? htmlToText(html) : '';
+      var text = (fromHtml && named(parseLines(fromHtml)) > named(parseLines(plain))) ? fromHtml : plain;
+      if (!text) return;
+      e.preventDefault();
+      var items = parseLines(text);
+      if (!title.value.trim() && !area.value.trim() && items.length && !items[0].c) { title.value = items[0].t; items.shift(); }
+      var out = itemsToText(items), a = area.selectionStart, b = area.selectionEnd;
+      area.value = area.value.slice(0, a) + out + area.value.slice(b);
+      area.selectionStart = area.selectionEnd = a + out.length;
+      refresh();
+    });
+    save.addEventListener('click', function () {
+      var items = parseLines(area.value);
+      save.disabled = true; save.textContent = '저장 중…';
+      saveScript(id, title.value.trim() || '제목 없는 대본', items).then(
+        function (newId) { go('script', newId); },
+        function () { save.disabled = false; save.textContent = '저장'; warn.hidden = false; warn.textContent = '저장하지 못했습니다. 접속 코드와 인터넷 연결을 확인하세요.'; });
+    });
+
+    $app.append(
+      h('header', { class: 'head' }, h('div', { class: 'wrap' },
+        h('button', { class: 'icon-btn', 'aria-label': '취소', text: '‹', onclick: function () { id ? go('script', id) : go('home'); } }),
+        h('h1', { text: id ? '대본 수정' : '새 대본' }),
+        save)),
+      h('main', { class: 'scroll' }, h('div', { class: 'wrap' },
+        h('div', { class: 'field' }, h('label', { for: 'script-title', text: '제목' }), title),
+        h('div', { class: 'field' }, h('label', { for: 'script-body', text: '대본 — 「이름 : 대사」. 엔터로 이어 쓴 줄은 앞 대사에 붙고, (괄호)로만 된 줄은 지문입니다.' }), area),
+        h('div', { class: 'field' }, h('label', { text: '찾은 인물' }), found),
+        warn,
+        id ? null : h('p', { class: 'note', text: '대본편집기의 「수정 대본 재녹음하기」로 복사한 목록도 위 칸에 붙여넣으면 됩니다.' }),
+        id ? h('p', { class: 'note', text: '수정해서 저장하면 이 대본의 진행 위치는 처음으로 돌아갑니다.' }) : null)));
+    refresh();
+  }
+
+  // ---------- 화면 꺼짐 방지 & 주기적 동기화 ----------
+  function requestWake() {
+    try {
+      if (navigator.wakeLock && navigator.wakeLock.request) {
+        navigator.wakeLock.request('screen').then(function (l) { wakeLock = l; }, function () {});
+      }
+    } catch (e) {}
+  }
+  function releaseWake() { if (wakeLock) { try { wakeLock.release(); } catch (e) {} wakeLock = null; } }
+  document.addEventListener('visibilitychange', function () {
+    if (document.visibilityState === 'visible') {
+      if (view === 'prompt') requestWake();
+      else syncAll(false);
+    }
+  });
+  setInterval(function () {
+    if (document.visibilityState === 'visible' && (view === 'home' || view === 'script')) syncAll(false);
+  }, 20000);
+
+  // ---------- 시작 ----------
+  render();
+  checkKey().then(function (ok) {
+    if (ok) {
+      dbReady = true;
+      syncAll(true);
+    } else {
+      dbState = 'auth';
+      render();
+    }
+  }, function () {
+    dbState = accessKey ? 'error' : 'auth';
+    render();
+  });
+})();
+</script>
+</body>
+</html>

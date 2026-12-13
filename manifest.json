@@ -1,0 +1,17 @@
+{
+  "name": "대본 프롬프터",
+  "short_name": "대본 프롬프터",
+  "description": "인물별 대본 녹음 프롬프터",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#0f1218",
+  "theme_color": "#0f1218",
+  "icons": [
+    {
+      "src": "icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

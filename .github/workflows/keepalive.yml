@@ -1,0 +1,17 @@
+name: Keep Supabase Awake
+
+on:
+  schedule:
+    - cron: '0 3 */4 * *'
+  workflow_dispatch:
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ping Supabase
+        run: |
+          curl -sf -X POST "https://laogpvnmutztndaujucz.supabase.co/rest/v1/rpc/prompter_ping" \
+            -H "apikey: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imxhb2dwdm5tdXR6dG5kYXVqdWN6Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTcxMjc2NjIsImV4cCI6MjExMjcwMzY2Mn0.SyG5jnoVASXaVEPUmPoboewitQzOi2IJ12-D3ol9KXU" \
+            -H "Content-Type: application/json" \
+            -d '{}'
